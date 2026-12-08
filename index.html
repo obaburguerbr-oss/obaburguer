@@ -2264,6 +2264,33 @@
             }
         }
 
+        // Financeiro edits the products while Sheets continues to supply the baseline.
+        async function loadObaMenuEdits(items) {
+            try {
+                const response = await fetch('https://controle-financeiro-empresas.viralatalanche.chatgpt.site/api/oba-menu?public=1', {
+                    cache: 'no-store',
+                    credentials: 'omit',
+                    signal: AbortSignal.timeout(4000)
+                });
+                if (!response.ok) return items;
+                const {edits} = await response.json();
+                const overrides = new Map(edits.map(({key, changes}) => [key, changes]));
+                const occurrences = new Map();
+                const merged = items.map(item => {
+                    const identity = JSON.stringify([item.SKU || '', item.item, item.categoria]);
+                    const occurrence = occurrences.get(identity) || 0;
+                    occurrences.set(identity, occurrence + 1);
+                    return {...item, ...overrides.get(identity + ':' + occurrence)};
+                });
+                for (const [key, changes] of overrides) {
+                    if (key.startsWith('new:')) merged.push({...changes, SKU: 'OBA-' + key.slice(4, 12).toUpperCase()});
+                }
+                return merged;
+            } catch {
+                return items;
+            }
+        }
+
         // Function to process configuration data
         function processConfigData(configItems) {
             const config = {
@@ -3585,7 +3612,7 @@
                 const parallelPromises = [
                     // CSVs obrigatórios
                     loadCSVData(CATEGORIES_CSV_URL).then(data => ({ type: 'categories', data })),
-                    loadCSVData(MENU_CSV_URL).then(data => ({ type: 'menu', data })),
+                    loadCSVData(MENU_CSV_URL).then(loadObaMenuEdits).then(data => ({ type: 'menu', data })),
                     loadCSVData(HOURS_CSV_URL).then(data => ({ type: 'hours', data })),
 
                     // CSVs opcionais com tratamento de erro
