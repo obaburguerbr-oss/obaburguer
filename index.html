@@ -2273,7 +2273,21 @@
                     signal: AbortSignal.timeout(4000)
                 });
                 if (!response.ok) return items;
-                const {edits} = await response.json();
+                const {edits, categories = []} = await response.json();
+                const registeredNames = new Map();
+                const categoryKey = name => name.trim().replace(/\s+/g, ' ').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+                let nextOrder = Math.max(0, ...categoriesData.map(category => Number(category.ordem) || 0));
+                for (const name of categories) {
+                    if (typeof name !== 'string' || !name.trim() || /[<>&"'\\`]/.test(name)) continue;
+                    const key = categoryKey(name);
+                    const existing = categoriesData.find(category => category.status === 'Ativo' && categoryKey(category.nome_categoria || '') === key);
+                    if (existing) {
+                        registeredNames.set(key, existing.nome_categoria);
+                    } else {
+                        registeredNames.set(key, name);
+                        categoriesData.push({nome_categoria: name, titulo_exibicao: name, status: 'Ativo', ordem: ++nextOrder});
+                    }
+                }
                 const overrides = new Map(edits.map(({key, changes}) => [key, changes]));
                 const occurrences = new Map();
                 const merged = items.map(item => {
@@ -2285,7 +2299,11 @@
                 for (const [key, changes] of overrides) {
                     if (key.startsWith('new:')) merged.push({...changes, SKU: 'OBA-' + key.slice(4, 12).toUpperCase()});
                 }
-                return merged;
+                return merged.map(item => ({
+                    ...item,
+                    categoria: String(item.categoria || '').split(/[,;]/)
+                        .map(name => registeredNames.get(categoryKey(name)) || name.trim()).join(', ')
+                }));
             } catch {
                 return items;
             }
